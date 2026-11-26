@@ -3075,9 +3075,21 @@ async function salvarNovoUsuario() {
       body: JSON.stringify({ email, password: senha, returnSecureToken: true })
     });
     const data = await res.json();
-    if (data.error) throw new Error(data.error.message);
+    let uid = data.localId;
+    // Se e-mail já existe no Auth, busca o UID via signInWithPassword
+    if (data.error && data.error.message === 'EMAIL_EXISTS') {
+      const res2 = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=AIzaSyDvRuohyRGpeG8oUuXP_Ai0JvpLcD7m48c', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ email, password: senha, returnSecureToken: true })
+      });
+      const data2 = await res2.json();
+      if (data2.error) throw new Error('EMAIL_EXISTS_WRONG_PASS');
+      uid = data2.localId;
+    } else if (data.error) {
+      throw new Error(data.error.message);
+    }
     await addDoc(collection(db, 'usuarios'), {
-      uid: data.localId, email, nome, role, ativo: true,
+      uid, email, nome, role, ativo: true,
       tiposPermitidos: {
         consultoria: document.getElementById('nu-t-consultoria').checked,
         trust:       document.getElementById('nu-t-trust').checked,
@@ -3093,7 +3105,8 @@ async function salvarNovoUsuario() {
     carregarUsuarios();
   } catch(e) {
     let m = '❌ Erro ao cadastrar.';
-    if (e.message?.includes('EMAIL_EXISTS')) m = '❌ E-mail já cadastrado.';
+    if (e.message?.includes('EMAIL_EXISTS_WRONG_PASS')) m = '❌ E-mail já existe no Auth — informe a senha correta para vincular o perfil.';
+    else if (e.message?.includes('EMAIL_EXISTS')) m = '❌ E-mail já cadastrado.';
     err.textContent = m; err.style.display = 'block';
   } finally {
     btn.disabled = false; btn.textContent = '💾 Cadastrar';
